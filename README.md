@@ -1,29 +1,33 @@
-# MENDICOT — Online multiplayer
+# Mendicot Online — upgraded build
 
-A real-time, room-code multiplayer Mendicot web app built with Node.js, Express and Socket.IO.
+Node.js + Express + Socket.IO multiplayer Mendicot game.
+
+## Included
+- Private online rooms with shareable room codes.
+- 4, 6 or 8 seats; computer mode fills the other seats with basic legal-play bots.
+- Hukum Banana: host chooses the trump suit openly before play.
+- Hukum Chupana: server selects a hidden card; its identity is not sent to clients until a valid reveal. The reveal request is checked server-side and can be used once, only by the player whose turn it is when they cannot follow the lead suit.
+- Played cards show the player name; current player and own seat are highlighted.
+- Responsive landscape-first table layout, personal hand/name/team, score, text chat.
+- WebRTC voice chat with open mic, push-to-talk, mute and speaker controls. Socket.IO is used only for signaling; audio is peer-to-peer.
 
 ## Run locally
-1. Install Node.js 18 or newer.
-2. In this folder run `npm install`
-3. Run `npm start`
-4. Open `http://localhost:3000` in your browser.
+```bash
+npm install
+npm start
+```
+Open http://localhost:3000.
 
-For friends on the same Wi-Fi, use your computer's local IP and port 3000.
+## Deploy on Render
+Use the existing `render.yaml` / Node web service. Build command: `npm install`. Start command: `npm start`.
 
-## Deploy publicly
-Deploy this folder to a Node.js host that supports persistent WebSocket connections (for example Render, Railway or a VPS).
-- Build command: `npm install`
-- Start command: `npm start`
-- The app reads the hosting provider's `PORT` environment variable.
-- Use a persistent service, not static-only hosting.
+## Voice networking note
+The client uses public STUN servers by default. Some mobile carriers, Wi-Fi networks and strict NATs require a TURN relay for reliable audio. For production, add these Render environment variables from a TURN provider:
+- `TURN_URL` (for example, the provider's `turn:` or `turns:` URL)
+- `TURN_USERNAME`
+- `TURN_CREDENTIAL`
 
-## Game implementation notes
-- Private six-character room codes; 4, 6 and 8 seat tables.
-- Players sit in alternating Team A / Team B seats.
-- Server-side shuffle, dealing, turn validation, follow-suit enforcement and trick resolution.
-- The trump suit is selected automatically from the undealt cards.
-- Team score counts captured 10s; all four 10s in one team's tricks triggers the Mendicot win condition.
-- 6-player games deal 8 cards each; 8-player games deal 6 cards each. The remaining four cards are not dealt.
+The `/ice-config` endpoint supplies those values to WebRTC when configured. Without TURN, voice may work on many networks but cannot be guaranteed across every city/network combination. Browser microphone permission and HTTPS are required; Render's public URL is HTTPS.
 
-## Important rules note
-Mendicot has regional and house-rule variations, especially for player counts beyond the classic four-player game, trump selection and end-of-round scoring. This starter implements a consistent playable variant, not a claim that every local table uses these exact rules. Confirm your group's rules before a competitive/public tournament.
+## Game notes
+This is a playable implementation of the requested house-rule flow, not a certified tournament rules engine. The hidden-Hukum round keeps all players on equal playable hand sizes by reserving one hidden card and trimming one additional unseen card from each other hand. Confirm local house rules before treating 6/8-player scoring as official.
