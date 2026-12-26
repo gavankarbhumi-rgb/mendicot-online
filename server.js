@@ -10,7 +10,7 @@ app.use(express.static(path.join(__dirname, 'public')));
 app.get('/ice-config',(req,res)=>{const iceServers=[{urls:'stun:stun.l.google.com:19302'},{urls:'stun:stun1.l.google.com:19302'}];if(process.env.TURN_URL&&process.env.TURN_USERNAME&&process.env.TURN_CREDENTIAL)iceServers.push({urls:process.env.TURN_URL,username:process.env.TURN_USERNAME,credential:process.env.TURN_CREDENTIAL});res.json({iceServers,turnConfigured:iceServers.length>2});});
 const rooms = new Map();
 const SUITS = ['♠', '♥', '♦', '♣'];
-const RANKS = ['2','3','4','5','6','7','8','9','10','J','Q','K','A'];
+const RANKS = ['3','4','5','6','7','8','9','10','J','Q','K','A']; // 48 cards: all cards dealt evenly for 4, 6 or 8 players
 const rankValue = r => RANKS.indexOf(r);
 const shuffle = a => { for (let i=a.length-1;i>0;i--) { const j=crypto.randomInt(i+1); [a[i],a[j]]=[a[j],a[i]]; } return a; };
 const safeName = n => String(n || '').trim().slice(0,18);
@@ -24,12 +24,12 @@ function publicState(r, viewer) {
   const viewerSeat = r.players.findIndex(p => p.id === viewer);
   const viewerTurn = viewerSeat === r.turn;
   const lead = r.trick[0]?.card.suit || null;
-  const canChooseHukum = !!(r.hukumMode === 'banana' && !r.trump && viewerTurn && lead && me && !me.hand.some(c => c.suit === lead));
+  const canChooseHukum = !!(!r.trump && viewerTurn && lead && me && !me.hand.some(c => c.suit === lead));
   return { code:r.code, maxPlayers:r.maxPlayers, playMode:r.playMode, hukumMode:r.hukumMode,
     hostId:r.hostId, players:r.players.map((p,i)=>({id:p.id,name:p.name,seat:i,team:i%2,connected:p.connected,bot:!!p.bot,handCount:p.hand.length})),
     status:r.status, phase:r.phase, turn:r.turn, trick:r.trick, scores:r.scores, tricks:r.tricks,
     trump:r.trump, hand:me?.hand || [], currentViewer:viewer, lastTrick:r.lastTrick, message:r.message,
-    chat:r.chat.slice(-40), leadSuit:lead, canChooseHukum, eligibleHukumSuits:canChooseHukum ? maxSuitChoices(me.hand) : [], revealUsed:r.revealUsed, canReveal:!!(r.hukumMode==='chupana' && !r.revealUsed && r.trick.length && r.turn===r.players.findIndex(p=>p.id===viewer) && !me?.hand.some(c=>c.suit===r.trick[0].card.suit)),
+    chat:r.chat.slice(-40), leadSuit:lead, canChooseHukum, eligibleHukumSuits:canChooseHukum ? maxSuitChoices(me.hand) : [], revealUsed:r.revealUsed, canReveal:!!(!r.trump && !r.revealUsed && r.trick.length && r.turn===r.players.findIndex(p=>p.id===viewer) && me && !me.hand.some(c=>c.suit===r.trick[0].card.suit)),
     hiddenRevealed:r.hiddenRevealed, hiddenCard:r.hiddenRevealed?r.hiddenCard:null };
 }
 function emitRoom(r) { for (const p of r.players) if (!p.bot) io.to(p.id).emit('state', publicState(r,p.id)); }
@@ -74,16 +74,10 @@ function finishTrick(r) {
 function deal(r) {
   if (r.playMode==='computer') while (r.players.length<r.maxPlayers) { const i=r.players.length; r.players.push({id:`bot-${r.code}-${i}`,name:`Computer ${i+1}`,hand:[],connected:true,bot:true}); }
   const deck=shuffle(SUITS.flatMap(s=>RANKS.map(rank=>({suit:s,rank,id:`${rank}${s}`}))));
-  const per=Math.floor(52/r.maxPlayers); let cursor=0;
+  const per=deck.length/r.maxPlayers; let cursor=0;
   r.players.forEach(p=>{p.hand=deck.slice(cursor,cursor+per);cursor+=per;});
   r.trick=[]; r.turn=0; r.scores=[0,0]; r.tricks=[0,0]; r.lastTrick=null; r.trump=null; r.revealUsed=false; r.hiddenRevealed=false; r.hiddenOwner=null; r.hiddenCard=null;
-  if (r.hukumMode==='chupana') {
-    const owner=crypto.randomInt(r.players.length); r.hiddenOwner=owner;
-    r.hiddenCard=r.players[owner].hand.splice(crypto.randomInt(r.players[owner].hand.length),1)[0];
-    // Keep equal playable hand sizes so every trick has one card from each seat.
-    for(let i=0;i<r.players.length;i++) if(i!==owner) r.players[i].hand.pop();
-    r.status='playing';r.phase='playing';r.message='Hukum Chupana: hidden card is sealed. Play begins!';
-  } else { r.status='playing';r.phase='playing';r.message='Hukum Banana: hukum is not made yet. The first player unable to follow the lead suit will make it.'; }
+  r.status='playing';r.phase='playing';r.message='Hukum is not made yet. The first player unable to follow the lead suit will reveal it by choosing their most-held suit.';
 }
 function botStep(r) {
   if(r.status!=='playing'||r.phase!=='playing'||!r.players[r.turn]?.bot) return;
@@ -93,7 +87,7 @@ function botStep(r) {
     const choices=lead&&p.hand.some(c=>c.suit===lead)?p.hand.filter(c=>c.suit===lead):p.hand;
     if(!choices.length)return;
     const leadSuit=r.trick[0]?.card.suit;
-    if(r.hukumMode==='banana' && leadSuit && !p.hand.some(c=>c.suit===leadSuit) && !r.trump){
+    if(leadSuit && !p.hand.some(c=>c.suit===leadSuit) && !r.trump){
       const options=maxSuitChoices(p.hand); r.trump=options[crypto.randomInt(options.length)];
       r.message=`${p.name} could not follow ${leadSuit} and chose ${r.trump} as HUKUM for this game.`;
     }
@@ -117,9 +111,11 @@ io.on('connection',socket=>{
     r.players.push({id:socket.id,name,hand:[],connected:true,bot:false});socket.join(r.code);cb({ok:true,code:r.code});emitRoom(r);
   });
   socket.on('startGame',({code}={})=>{const r=rooms.get(code);if(!r||r.hostId!==socket.id||r.status!=='lobby')return;if(r.playMode==='friends'&&r.players.length!==r.maxPlayers)return;r.players=r.players.filter(p=>p.connected||p.bot);deal(r);emitRoom(r);botStep(r);});
-  socket.on('chooseTrump',({code,suit}={})=>{const r=rooms.get(code);if(!r||r.status!=='playing'||r.hukumMode!=='banana'||r.trump||!SUITS.includes(suit))return;const seat=validMember(r,socket.id),p=r.players[seat],lead=r.trick[0]?.card.suit;if(seat!==r.turn||seat<0||!lead||p.hand.some(c=>c.suit===lead))return;const allowed=maxSuitChoices(p.hand);if(!allowed.includes(suit))return;r.trump=suit;r.message=`${p.name} chose ${suit} as HUKUM for this game.`;emitRoom(r);botStep(r);});
-  socket.on('playCard',({code,cardId}={})=>{const r=rooms.get(code);if(!r||r.status!=='playing'||r.phase!=='playing')return;const seat=validMember(r,socket.id);if(seat!==r.turn||r.players[seat]?.bot)return;const p=r.players[seat],idx=p.hand.findIndex(c=>c.id===cardId);if(idx<0)return;const c=p.hand[idx],lead=r.trick[0]?.card.suit;if(lead&&p.hand.some(x=>x.suit===lead)&&c.suit!==lead)return;if(r.hukumMode==='banana'&&lead&&!r.trump&&!p.hand.some(x=>x.suit===lead))return;p.hand.splice(idx,1);r.trick.push({seat,card:c});if(r.trick.length===r.maxPlayers){finishTrick(r);}else{r.turn=(r.turn+1)%r.maxPlayers;emitRoom(r);botStep(r);}});
-  socket.on('revealHukum',({code}={})=>{const r=rooms.get(code);if(!r||r.status!=='playing'||r.hukumMode!=='chupana'||r.revealUsed||!r.trick.length)return;const seat=validMember(r,socket.id);if(seat!==r.turn||seat<0)return;const p=r.players[seat],lead=r.trick[0].card.suit;if(p.hand.some(c=>c.suit===lead))return;r.revealUsed=true;r.hiddenRevealed=true;r.trump=r.hiddenCard.suit;r.message=`HUKUM REVEALED: ${r.hiddenCard.rank}${r.hiddenCard.suit} · ${r.trump} is now trump!`;emitRoom(r);});
+  socket.on('chooseTrump',({code,suit}={})=>{const r=rooms.get(code);if(!r||r.status!=='playing'||r.trump||!SUITS.includes(suit))return;const seat=validMember(r,socket.id),p=r.players[seat],lead=r.trick[0]?.card.suit;if(seat!==r.turn||seat<0||!lead||p.hand.some(c=>c.suit===lead))return;const allowed=maxSuitChoices(p.hand);if(!allowed.includes(suit))return;r.trump=suit;r.hiddenRevealed=true;r.message=`${p.name} revealed ${suit} as HUKUM for this game.`;emitRoom(r);botStep(r);});
+  socket.on('playCard',({code,cardId}={})=>{const r=rooms.get(code);if(!r||r.status!=='playing'||r.phase!=='playing')return;const seat=validMember(r,socket.id);if(seat!==r.turn||r.players[seat]?.bot)return;const p=r.players[seat],idx=p.hand.findIndex(c=>c.id===cardId);if(idx<0)return;const c=p.hand[idx],lead=r.trick[0]?.card.suit;if(lead&&p.hand.some(x=>x.suit===lead)&&c.suit!==lead)return;// If the player is void in the lead suit, they may reveal Hukum OR simply play any card.
+    // Hukum is optional to reveal and is never tied to a particular suit or round.
+    p.hand.splice(idx,1);r.trick.push({seat,card:c});if(r.trick.length===r.maxPlayers){finishTrick(r);}else{r.turn=(r.turn+1)%r.maxPlayers;emitRoom(r);botStep(r);}});
+  socket.on('revealHukum',({code,suit}={})=>{const r=rooms.get(code);if(!r||r.status!=='playing'||r.trump||!SUITS.includes(suit)||!r.trick.length)return;const seat=validMember(r,socket.id);if(seat!==r.turn||seat<0)return;const p=r.players[seat],lead=r.trick[0].card.suit;if(p.hand.some(c=>c.suit===lead))return;const allowed=maxSuitChoices(p.hand);if(!allowed.includes(suit))return;r.revealUsed=true;r.hiddenRevealed=true;r.trump=suit;r.hiddenCard=null;r.message=`${p.name} revealed ${suit} as HUKUM for this game.`;emitRoom(r);botStep(r);});
   socket.on('chatMessage',({code,message}={})=>{const r=rooms.get(code),p=r?.players.find(x=>x.id===socket.id);if(!p)return;const clean=String(message||'').trim().slice(0,180);if(!clean)return;r.chat.push({name:p.name,message:clean});io.to(code).emit('chatUpdate',r.chat.slice(-40));});
   // WebRTC signaling: audio stays peer-to-peer; Socket.IO only exchanges connection setup messages.
   socket.on('voice:join',({code}={})=>{const r=rooms.get(code);if(!r||validMember(r,socket.id)<0)return;socket.join(`voice:${code}`);const peers=r.players.filter(p=>!p.bot&&p.id!==socket.id&&io.sockets.sockets.get(p.id)?.rooms.has(`voice:${code}`)).map(p=>({id:p.id,name:p.name}));socket.emit('voice:peers',peers);socket.to(`voice:${code}`).emit('voice:peer-joined',{id:socket.id,name:r.players.find(p=>p.id===socket.id)?.name});});
