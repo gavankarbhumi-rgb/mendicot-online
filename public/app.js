@@ -10,16 +10,32 @@ function show(id){['home','lobby','game'].forEach(x=>$(x).classList.toggle('hidd
 $('copyCode').onclick=()=>navigator.clipboard.writeText(roomCode).then(()=>$('copyCode').textContent='COPIED').catch(()=>$('copyCode').textContent=roomCode);
 $('startBtn').onclick=()=>{socket.emit('startGame',{code:roomCode});$('lobbyError').textContent='';};
 socket.on('state',s=>{state=s;roomCode=s.code;if(s.status==='lobby'){show('lobby');$('codeDisplay').textContent=s.code;$('playerCount').textContent=`${s.players.length} / ${s.maxPlayers}`;$('players').innerHTML=Array.from({length:s.maxPlayers},(_,i)=>{const p=s.players[i],waiting=s.playMode==='computer'&&!p;return `<div class="player"><div class="avatar">${p?(p.bot?'🤖':'♟'):'＋'}</div><strong>${p?esc(p.name):(waiting?'Computer player':'Waiting for player')}</strong><small>${p?(i%2===0?'TEAM A':'TEAM B'):(waiting?'AUTO-FILL':'OPEN SEAT')}</small></div>`}).join('');$('startBtn').disabled=!(s.hostId===socket.id&&(s.playMode==='computer'||s.players.length===s.maxPlayers));$('startBtn').textContent=s.hostId===socket.id?'START GAME →':'WAITING FOR HOST';$('lobbyError').textContent=s.playMode==='computer'?'Computer players will fill the remaining seats when you start.':'';}else{show('game');renderGame(s);}});
+function faceCard(card, compact=false){
+ const red=['♥','♦'].includes(card.suit);
+ return `<div class="card-face ${red?'red-suit':''} ${compact?'compact':''}"><div class="corner top"><b>${esc(card.rank)}</b><span>${card.suit}</span></div><div class="pip">${card.suit}</div><div class="corner bottom"><b>${esc(card.rank)}</b><span>${card.suit}</span></div></div>`;
+}
 function renderGame(s){
- $('gameCode').textContent=s.code;$('trump').textContent=s.trump||'—';$('hukumModeLabel').textContent=s.hukumMode==='chupana'?'HUKUM CHUPANA':'HUKUM BANANA';$('scoreA').textContent=s.scores[0];$('scoreB').textContent=s.scores[1];
- const me=s.players.findIndex(p=>p.id===socket.id),my=s.players[me];$('myName').textContent=my?`${my.name} · YOU`:'YOUR HAND';$('myTeam').textContent=my?`TEAM ${me%2===0?'A':'B'}`:'';$('handCount').textContent=`${s.hand.length} cards left`;
- const ring=$('seatRing');ring.innerHTML=s.players.map((p,i)=>{const rel=(i-me+s.players.length)%s.players.length;const angle=(rel/s.players.length)*Math.PI*2-Math.PI/2;const x=50+43*Math.cos(angle),y=50+43*Math.sin(angle);return `<div class="seat ${i===s.turn?'active':''} ${i===me?'mine':''}" style="left:${x}%;top:${y}%"><strong>${p.bot?'🤖 ':''}${esc(p.name)}${i===me?' · YOU':''}</strong><small>TEAM ${i%2===0?'A':'B'} · ${p.handCount} LEFT${i===s.turn?' · TURN':''}</small></div>`}).join('');
- $('trickCards').innerHTML=s.trick.map(x=>`<div class="played ${['♥','♦'].includes(x.card.suit)?'red':''}"><b>${x.card.rank}${x.card.suit}</b><small>${esc(s.players[x.seat]?.name||'Player')}</small></div>`).join('');
- const isMyTurn=s.players[s.turn]?.id===socket.id;$('turnMessage').textContent=s.phase==='chooseTrump'?'HOST: choose the Hukum suit':isMyTurn?'YOUR TURN — PLAY A CARD':`${s.players[s.turn]?.name||'Player'} is playing…`;
- $('hand').innerHTML=s.hand.map(c=>`<button class="card ${['♥','♦'].includes(c.suit)?'red':''}" data-card="${esc(c.id)}" ${!isMyTurn||s.phase!=='playing'?'disabled':''}><b>${c.rank}</b><small>${c.suit}</small></button>`).join('');document.querySelectorAll('.card').forEach(b=>b.onclick=()=>socket.emit('playCard',{code:s.code,cardId:b.dataset.card}));
- $('revealWrap').classList.toggle('hidden',s.hukumMode!=='chupana'||s.revealUsed||!s.trick.length);$('revealBtn').disabled=!s.canReveal;$('revealHint').textContent=s.revealUsed?'Hukum already revealed':s.canReveal?'You have no card of the lead suit — reveal now':'Available on your turn only when you cannot follow suit';$('revealBtn').onclick=()=>socket.emit('revealHukum',{code:s.code});
- $('trumpPicker').classList.toggle('hidden',s.phase!=='chooseTrump');$('suitChoices').innerHTML=['♠','♥','♦','♣'].map(suit=>`<button class="suit-choice ${['♥','♦'].includes(suit)?'red':''}" data-suit="${suit}">${suit}</button>`).join('');document.querySelectorAll('.suit-choice').forEach(b=>b.onclick=()=>socket.emit('chooseTrump',{code:s.code,suit:b.dataset.suit}));
- $('lastTrick').textContent=s.lastTrick?`Last trick · ${s.lastTrick.winner} won · ${s.lastTrick.tens} ten(s) captured`:'';$('gameOver').classList.toggle('hidden',s.status!=='finished');if(s.status==='finished')$('gameOver').textContent=s.message;
+ $('gameCode').textContent=s.code;
+ $('trump').textContent=s.trump||'—';
+ $('hukumModeLabel').textContent=s.hukumMode==='chupana'?(s.hiddenRevealed?'HUKUM REVEALED': 'HUKUM CHUPANA · SEALED'):(s.trump?`${s.trump} IS HUKUM`:'NOT MADE · FIRST OFF-SUIT CARD');
+ $('scoreA').textContent=s.scores[0];$('scoreB').textContent=s.scores[1];
+ const me=s.players.findIndex(p=>p.id===socket.id),my=s.players[me];
+ $('myName').textContent=my?`${my.name} · YOU`:'YOUR HAND';$('myTeam').textContent=my?`TEAM ${me%2===0?'A':'B'}`:'';$('handCount').textContent=`${s.hand.length} cards left`;
+ const ring=$('seatRing');
+ ring.innerHTML=s.players.map((p,i)=>{const rel=(i-me+s.players.length)%s.players.length;const angle=(rel/s.players.length)*Math.PI*2-Math.PI/2;const x=50+41*Math.cos(angle),y=50+41*Math.sin(angle);return `<div class="seat ${i===s.turn?'active':''} ${i===me?'mine':''}" style="left:${x}%;top:${y}%"><span class="seat-dot"></span><strong>${p.bot?'🤖 ':''}${esc(p.name)}${i===me?' · YOU':''}</strong><small>TEAM ${i%2===0?'A':'B'} · ${p.handCount} LEFT${i===s.turn?' · TURN':''}</small></div>`}).join('');
+ const played=new Map(s.trick.map(x=>[x.seat,x]));
+ $('trickCards').innerHTML=Array.from({length:s.players.length},(_,rel)=>{const seat=(me+rel)%s.players.length,play=played.get(seat),p=s.players[seat];return `<div class="trick-slot ${play?'has-card':''}">${play?faceCard(play.card,true):'<div class="card-back"><span>♠</span></div>'}<small>${esc(p.name)}</small></div>`}).join('');
+ const isMyTurn=s.players[s.turn]?.id===socket.id;
+ $('turnMessage').textContent=s.phase==='chooseTrump'?'Choose Hukum':isMyTurn?'YOUR TURN — PLAY A CARD':`${s.players[s.turn]?.name||'Player'} is playing…`;
+ $('hand').innerHTML=s.hand.map(c=>`<button class="hand-card" data-card="${esc(c.id)}" ${!isMyTurn||s.phase!=='playing'?'disabled':''} aria-label="${esc(c.rank)} ${c.suit}">${faceCard(c)}</button>`).join('');
+ document.querySelectorAll('.hand-card').forEach(b=>b.onclick=()=>socket.emit('playCard',{code:s.code,cardId:b.dataset.card}));
+ $('revealWrap').classList.toggle('hidden',s.hukumMode!=='chupana'||s.revealUsed||!s.trick.length);
+ $('revealBtn').disabled=!s.canReveal;
+ $('revealHint').textContent=s.revealUsed?'Hukum already revealed':s.canReveal?'You have no card of the lead suit — reveal now':'Available on your turn only when you cannot follow suit';
+ $('revealBtn').onclick=()=>socket.emit('revealHukum',{code:s.code});
+ $('trumpPicker').classList.add('hidden');
+ $('lastTrick').textContent=s.lastTrick?`Last trick · ${s.lastTrick.winner} won · ${s.lastTrick.tens} ten(s) captured`:s.message||'';
+ $('gameOver').classList.toggle('hidden',s.status!=='finished');if(s.status==='finished')$('gameOver').textContent=s.message;
  renderChat(s.chat||[]);
 }
 function esc(v){return String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
