@@ -1,33 +1,41 @@
-# Mendicot Online — upgraded build
+# Mendicot Online — Complete Upgrade
 
-Node.js + Express + Socket.IO multiplayer Mendicot game.
-
-## Included
-- Private online rooms with shareable room codes.
-- 4, 6 or 8 seats; computer mode fills the other seats with basic legal-play bots.
-- Hukum Banana: host chooses the trump suit openly before play.
-- Hukum Chupana: server selects a hidden card; its identity is not sent to clients until a valid reveal. The reveal request is checked server-side and can be used once, only by the player whose turn it is when they cannot follow the lead suit.
-- Played cards show the player name; current player and own seat are highlighted.
-- Responsive landscape-first table layout, personal hand/name/team, score, text chat.
-- WebRTC voice chat with open mic, push-to-talk, mute and speaker controls. Socket.IO is used only for signaling; audio is peer-to-peer.
+Express + Socket.IO multiplayer Mendicot game with computer seats, room codes, text chat, and WebRTC voice controls (open mic and push-to-talk).
 
 ## Run locally
+
 ```bash
 npm install
 npm start
 ```
-Open http://localhost:3000.
 
-## Deploy on Render
-Use the existing `render.yaml` / Node web service. Build command: `npm install`. Start command: `npm start`.
+Open `http://localhost:3000`.
 
-## Voice networking note
-The client uses public STUN servers by default. Some mobile carriers, Wi-Fi networks and strict NATs require a TURN relay for reliable audio. For production, add these Render environment variables from a TURN provider:
-- `TURN_URL` (for example, the provider's `turn:` or `turns:` URL)
-- `TURN_USERNAME`
-- `TURN_CREDENTIAL`
+## Hukum Banana rules implemented
 
-The `/ice-config` endpoint supplies those values to WebRTC when configured. Without TURN, voice may work on many networks but cannot be guaranteed across every city/network combination. Browser microphone permission and HTTPS are required; Render's public URL is HTTPS.
+- Hukum is **not** selected at the beginning of the game.
+- The first card played leads the suit for that trick.
+- A player must follow the lead suit whenever they have it.
+- If a player has no card of the lead suit, they may play any card. In Hukum Banana, the suit of the first such off-suit card becomes Hukum for the rest of the game.
+- Hukum beats the lead suit. If multiple Hukum cards are played, the highest Hukum rank wins. If no Hukum is played, the highest card of the lead suit wins.
+- Hukum is set only once and never changes during that game.
 
-## Game notes
-This is a playable implementation of the requested house-rule flow, not a certified tournament rules engine. The hidden-Hukum round keeps all players on equal playable hand sizes by reserving one hidden card and trimming one additional unseen card from each other hand. Confirm local house rules before treating 6/8-player scoring as official.
+## Hukum Chupana
+
+The server selects a hidden Hukum card and keeps its identity private until a valid reveal. The reveal button is usable only by the player whose turn it is and only when they cannot follow the lead suit. The implementation removes one unseen reserve card from each other hand so all seats retain equal playable hand sizes; this is a house-rule choice and should be confirmed against your group's local rules.
+
+## Teams and scoring
+
+Seats alternate teams: seats 1, 3, 5, 7 are Team A; seats 2, 4, 6, 8 are Team B. Tens captured in tricks are added to the winning team's score. Computer players use a basic legal-card strategy, not advanced AI.
+
+## Voice
+
+Voice uses WebRTC peer-to-peer audio with STUN by default. For more reliable connections across restrictive mobile networks, configure Render environment variables `TURN_URL`, `TURN_USERNAME`, and `TURN_CREDENTIAL` with credentials from a TURN provider. Voice has not been certified across all phone networks; test it with the actual devices before game night.
+
+## Deploy
+
+Push the contents of `mendicot_base` to the GitHub repository root and let Render deploy the latest commit. `render.yaml` configures the Render web service.
+
+## Important testing note
+
+The JavaScript has been syntax-checked, but this is not a substitute for a complete four-phone end-to-end game test. Rooms are stored in server memory and disappear if the Render service restarts.

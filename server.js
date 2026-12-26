@@ -20,7 +20,7 @@ function publicState(r, viewer) {
     hostId:r.hostId, players:r.players.map((p,i)=>({id:p.id,name:p.name,seat:i,team:i%2,connected:p.connected,bot:!!p.bot,handCount:p.hand.length})),
     status:r.status, phase:r.phase, turn:r.turn, trick:r.trick, scores:r.scores, tricks:r.tricks,
     trump:r.trump, hand:me?.hand || [], currentViewer:viewer, lastTrick:r.lastTrick, message:r.message,
-    chat:r.chat.slice(-40), revealUsed:r.revealUsed, canReveal:!!(r.hukumMode==='chupana' && !r.revealUsed && r.trick.length && r.turn===r.players.findIndex(p=>p.id===viewer) && !me?.hand.some(c=>c.suit===r.trick[0].card.suit)),
+    chat:r.chat.slice(-40), leadSuit:r.trick[0]?.card.suit || null, revealUsed:r.revealUsed, canReveal:!!(r.hukumMode==='chupana' && !r.revealUsed && r.trick.length && r.turn===r.players.findIndex(p=>p.id===viewer) && !me?.hand.some(c=>c.suit===r.trick[0].card.suit)),
     hiddenRevealed:r.hiddenRevealed, hiddenCard:r.hiddenRevealed?r.hiddenCard:null };
 }
 function emitRoom(r) { for (const p of r.players) if (!p.bot) io.to(p.id).emit('state', publicState(r,p.id)); }
@@ -34,7 +34,7 @@ function finishTrick(r) {
     const beats = (aTrump && !bTrump) ||
       (aTrump && bTrump && rankValue(a.rank)>rankValue(b.rank)) ||
       (!aTrump && !bTrump && a.suit===leadSuit && b.suit!==leadSuit) ||
-      (!aTrump && !bTrump && a.suit===b.suit && rankValue(a.rank)>rankValue(b.rank));
+      (!aTrump && !bTrump && a.suit===leadSuit && b.suit===leadSuit && rankValue(a.rank)>rankValue(b.rank));
     if(beats) winner=x;
   }
   const team=winner.seat%2, tens=r.trick.filter(x=>x.card.rank==='10').length;
@@ -59,7 +59,7 @@ function deal(r) {
     // Keep equal playable hand sizes so every trick has one card from each seat.
     for(let i=0;i<r.players.length;i++) if(i!==owner) r.players[i].hand.pop();
     r.status='playing';r.phase='playing';r.message='Hukum Chupana: hidden card is sealed. Play begins!';
-  } else { r.status='playing';r.phase='chooseTrump';r.message=`${r.players.find(p=>p.id===r.hostId)?.name || 'Host'}, choose the trump suit.`; }
+  } else { r.status='playing';r.phase='playing';r.message='Hukum Banana: hukum is not made yet. The first player unable to follow the lead suit will make it.'; }
 }
 function botStep(r) {
   if(r.status!=='playing'||r.phase!=='playing'||!r.players[r.turn]?.bot) return;
@@ -69,6 +69,8 @@ function botStep(r) {
     const choices=lead&&p.hand.some(c=>c.suit===lead)?p.hand.filter(c=>c.suit===lead):p.hand;
     if(!choices.length)return;
     const card=choices[crypto.randomInt(choices.length)],seat=r.turn;
+    const leadSuit=r.trick[0]?.card.suit;
+    if(r.hukumMode==='banana' && leadSuit && card.suit!==leadSuit && !r.trump){r.trump=card.suit;r.message=`${p.name} could not follow ${leadSuit}. ${card.suit} is now HUKUM for this game.`;}
     p.hand=p.hand.filter(c=>c.id!==card.id);r.trick.push({seat,card});
     if(r.trick.length===r.maxPlayers)finishTrick(r);else r.turn=(r.turn+1)%r.maxPlayers;
     emitRoom(r);botStep(r);
@@ -90,7 +92,7 @@ io.on('connection',socket=>{
   });
   socket.on('startGame',({code}={})=>{const r=rooms.get(code);if(!r||r.hostId!==socket.id||r.status!=='lobby')return;if(r.playMode==='friends'&&r.players.length!==r.maxPlayers)return;r.players=r.players.filter(p=>p.connected||p.bot);deal(r);emitRoom(r);botStep(r);});
   socket.on('chooseTrump',({code,suit}={})=>{const r=rooms.get(code);if(!r||r.status!=='playing'||r.phase!=='chooseTrump'||r.hostId!==socket.id||!SUITS.includes(suit))return;r.trump=suit;r.phase='playing';r.message=`${r.players.find(p=>p.id===socket.id)?.name} chose ${suit} as Hukum.`;emitRoom(r);botStep(r);});
-  socket.on('playCard',({code,cardId}={})=>{const r=rooms.get(code);if(!r||r.status!=='playing'||r.phase!=='playing')return;const seat=validMember(r,socket.id);if(seat!==r.turn||r.players[seat]?.bot)return;const p=r.players[seat],idx=p.hand.findIndex(c=>c.id===cardId);if(idx<0)return;const c=p.hand[idx],lead=r.trick[0]?.card.suit;if(lead&&p.hand.some(x=>x.suit===lead)&&c.suit!==lead)return;p.hand.splice(idx,1);r.trick.push({seat,card:c});if(r.trick.length===r.maxPlayers)finishTrick(r);else r.turn=(r.turn+1)%r.maxPlayers;emitRoom(r);botStep(r);});
+  socket.on('playCard',({code,cardId}={})=>{const r=rooms.get(code);if(!r||r.status!=='playing'||r.phase!=='playing')return;const seat=validMember(r,socket.id);if(seat!==r.turn||r.players[seat]?.bot)return;const p=r.players[seat],idx=p.hand.findIndex(c=>c.id===cardId);if(idx<0)return;const c=p.hand[idx],lead=r.trick[0]?.card.suit;if(lead&&p.hand.some(x=>x.suit===lead)&&c.suit!==lead)return;if(r.hukumMode==='banana'&&lead&&c.suit!==lead&&!r.trump){r.trump=c.suit;r.message=`${p.name} could not follow ${lead}. ${c.suit} is now HUKUM for this game.`;}p.hand.splice(idx,1);r.trick.push({seat,card:c});if(r.trick.length===r.maxPlayers)finishTrick(r);else r.turn=(r.turn+1)%r.maxPlayers;emitRoom(r);botStep(r);});
   socket.on('revealHukum',({code}={})=>{const r=rooms.get(code);if(!r||r.status!=='playing'||r.hukumMode!=='chupana'||r.revealUsed||!r.trick.length)return;const seat=validMember(r,socket.id);if(seat!==r.turn||seat<0)return;const p=r.players[seat],lead=r.trick[0].card.suit;if(p.hand.some(c=>c.suit===lead))return;r.revealUsed=true;r.hiddenRevealed=true;r.trump=r.hiddenCard.suit;r.message=`HUKUM REVEALED: ${r.hiddenCard.rank}${r.hiddenCard.suit} · ${r.trump} is now trump!`;emitRoom(r);});
   socket.on('chatMessage',({code,message}={})=>{const r=rooms.get(code),p=r?.players.find(x=>x.id===socket.id);if(!p)return;const clean=String(message||'').trim().slice(0,180);if(!clean)return;r.chat.push({name:p.name,message:clean});io.to(code).emit('chatUpdate',r.chat.slice(-40));});
   // WebRTC signaling: audio stays peer-to-peer; Socket.IO only exchanges connection setup messages.
