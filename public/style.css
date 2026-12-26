@@ -28,3 +28,16 @@ h1{font-family:Georgia,'Times New Roman',serif;text-shadow:0 8px 35px #0005}h1 e
 @keyframes cardLand{from{opacity:0;transform:translateY(-9px) scale(.92)}to{opacity:1;transform:translateY(0) scale(1)}}
 @media(max-width:760px){.table-felt:after{inset:8px}.trick-cards{width:66%;grid-template-columns:repeat(4,minmax(42px,61px));gap:7px 5px}.card-face.compact{width:45px;height:65px}.card-face.compact .corner b{font-size:10px}.card-face.compact .corner span{font-size:9px}.card-face.compact .pip{font-size:20px}.card-back{width:45px;height:65px}.trick-slot>small{font-size:7px;max-width:55px}.seat{min-width:64px;max-width:104px;padding:5px 6px}.seat strong{font-size:8px}.seat small{font-size:7px}.hand-card .card-face{width:clamp(39px,8vw,51px);height:clamp(59px,12vw,76px)}.hand-card .card-face .corner b{font-size:11px}.hand-card .card-face .corner span{font-size:9px}.hand-card .card-face .pip{font-size:21px}}
 @media(orientation:landscape) and (max-height:600px){.table-felt{height:clamp(220px,54vh,340px)}.trick-cards{width:54%;gap:5px 9px}.card-face.compact{width:43px;height:62px}.card-back{width:43px;height:62px}.seat{min-width:70px;padding:4px 7px}}
+
+/* Layout corrections: turn status stays above the felt; the local player is bottom-centred. */
+.turn-status-outside{position:relative;inset:auto;display:block;width:max-content;max-width:100%;margin:0 auto 10px;padding:8px 16px;text-align:center;background:linear-gradient(135deg,#173b2a,#0b2118);border:1px solid #d8b97888;border-radius:999px;box-shadow:0 5px 16px #0005;color:#f5e7c5;font-size:11px;letter-spacing:.07em}
+.picker-note{color:#d9e4d9;font-size:11px;text-align:center;max-width:270px;line-height:1.5}
+.trick-cards.seats-4{position:absolute;inset:0;width:auto;max-width:none;display:block;transform:none;pointer-events:none}
+.trick-cards.seats-4 .trick-slot{position:absolute;display:flex;flex-direction:column;align-items:center;gap:3px}
+.trick-cards.seats-4 .trick-slot:nth-child(1){left:50%;bottom:18%;transform:translateX(-50%)}
+.trick-cards.seats-4 .trick-slot:nth-child(2){left:22%;top:50%;transform:translateY(-50%)}
+.trick-cards.seats-4 .trick-slot:nth-child(3){left:50%;top:15%;transform:translateX(-50%)}
+.trick-cards.seats-4 .trick-slot:nth-child(4){right:22%;top:50%;transform:translateY(-50%)}
+.trick-cards.seats-4 .trick-slot>small{background:#062719eF}
+@media(max-width:760px){.turn-status-outside{font-size:9px;margin-bottom:8px;padding:7px 12px}.trick-cards.seats-4 .trick-slot:nth-child(1){bottom:17%}.trick-cards.seats-4 .trick-slot:nth-child(2){left:17%}.trick-cards.seats-4 .trick-slot:nth-child(3){top:14%}.trick-cards.seats-4 .trick-slot:nth-child(4){right:17%}}
+@media(max-width:460px){.trick-cards.seats-4 .trick-slot:nth-child(2){left:12%}.trick-cards.seats-4 .trick-slot:nth-child(4){right:12%}}
