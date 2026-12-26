@@ -1,5 +1,5 @@
 const socket=io();
-let mode='create',size=4,playMode='friends',hukumMode='banana',roomCode=null,myId=null,state=null;
+let mode='create',size=4,playMode='friends',hukumMode='banana',roomCode=null,myId=null,state=null,revealChoiceOpen=false;
 const $=id=>document.getElementById(id);
 document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{mode=b.dataset.tab;document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x===b));$('createFields').classList.toggle('hidden',mode!=='create');$('joinFields').classList.toggle('hidden',mode!=='join');$('enterBtn').innerHTML=(mode==='create'?'CREATE PRIVATE TABLE':'JOIN TABLE')+' <span>→</span>';$('error').textContent='';});
 document.querySelectorAll('.size[data-size]').forEach(b=>b.onclick=()=>{size=+b.dataset.size;document.querySelectorAll('.size[data-size]').forEach(x=>x.classList.toggle('selected',x===b));});
@@ -17,7 +17,7 @@ function faceCard(card, compact=false){
 function renderGame(s){
  $('gameCode').textContent=s.code;
  $('trump').textContent=s.trump||'—';
- $('hukumModeLabel').textContent=s.hukumMode==='chupana'?(s.hiddenRevealed?'HUKUM REVEALED': 'HUKUM CHUPANA · SEALED'):(s.trump?`${s.trump} IS HUKUM`:'NOT MADE · FIRST OFF-SUIT CARD');
+ $('hukumModeLabel').textContent=s.trump?`${s.trump} IS HUKUM`:'NOT MADE · FIRST VOID PLAYER REVEALS';
  $('scoreA').textContent=s.scores[0];$('scoreB').textContent=s.scores[1];
  const me=s.players.findIndex(p=>p.id===socket.id),my=s.players[me];
  $('myName').textContent=my?`${my.name} · YOU`:'YOUR HAND';$('myTeam').textContent=my?`TEAM ${me%2===0?'A':'B'}`:'';$('handCount').textContent=`${s.hand.length} cards left`;
@@ -27,16 +27,18 @@ function renderGame(s){
  $('trickCards').className=`trick-cards seats-${s.players.length}`;
  $('trickCards').innerHTML=Array.from({length:s.players.length},(_,rel)=>{const seat=(me+rel)%s.players.length,play=played.get(seat),p=s.players[seat];return `<div class="trick-slot ${play?'has-card':''}">${play?faceCard(play.card,true):'<div class="card-back"><span>♠</span></div>'}<small>${esc(p.name)}</small></div>`}).join('');
  const isMyTurn=s.players[s.turn]?.id===socket.id;
- $('turnMessage').textContent=s.canChooseHukum?'YOUR TURN · CHOOSE HUKUM FIRST':isMyTurn?'YOUR TURN · PLAY A CARD':`${s.players[s.turn]?.name||'Player'} is playing…`;
- $('hand').innerHTML=s.hand.map(c=>`<button class="hand-card" data-card="${esc(c.id)}" ${!isMyTurn||s.phase!=='playing'||s.canChooseHukum?'disabled':''} aria-label="${esc(c.rank)} ${c.suit}">${faceCard(c)}</button>`).join('');
+ $('turnMessage').textContent=s.canChooseHukum?'YOUR TURN · REVEAL HUKUM OR PLAY ANY CARD':isMyTurn?'YOUR TURN · PLAY A CARD':`${s.players[s.turn]?.name||'Player'} is playing…`;
+ $('hand').innerHTML=s.hand.map(c=>`<button class="hand-card" data-card="${esc(c.id)}" ${!isMyTurn||s.phase!=='playing'?'disabled':''} aria-label="${esc(c.rank)} ${c.suit}">${faceCard(c)}</button>`).join('');
  document.querySelectorAll('.hand-card').forEach(b=>b.onclick=()=>socket.emit('playCard',{code:s.code,cardId:b.dataset.card}));
- $('revealWrap').classList.toggle('hidden',s.hukumMode!=='chupana'||s.revealUsed||!s.trick.length);
+ $('revealWrap').classList.toggle('hidden',!!s.trump||!s.trick.length);
  $('revealBtn').disabled=!s.canReveal;
- $('revealHint').textContent=s.revealUsed?'Hukum already revealed':s.canReveal?'You have no card of the lead suit — reveal now':'Available on your turn only when you cannot follow suit';
- $('revealBtn').onclick=()=>socket.emit('revealHukum',{code:s.code});
- const picker=$('trumpPicker');picker.classList.toggle('hidden',!s.canChooseHukum);
- $('suitChoices').innerHTML=(s.eligibleHukumSuits||[]).map(suit=>`<button class="suit-choice ${['♥','♦'].includes(suit)?'red':''}" data-suit="${suit}" aria-label="Choose ${suit} as Hukum">${suit}</button>`).join('');
- document.querySelectorAll('.suit-choice').forEach(b=>b.onclick=()=>socket.emit('chooseTrump',{code:s.code,suit:b.dataset.suit}));
+ $('revealBtn').textContent=(s.eligibleHukumSuits||[]).length===1?'✦ REVEAL HUKUM':'✦ REVEAL HUKUM';
+ $('revealHint').textContent=s.canReveal?'You have no card of the lead suit — choose Hukum, or play any card':'Reveal Hukum is optional and available when you cannot follow the lead suit';
+ $('revealBtn').onclick=()=>{const choices=s.eligibleHukumSuits||[];if(choices.length===1)socket.emit('revealHukum',{code:s.code,suit:choices[0]});else if(choices.length>1){revealChoiceOpen=true;$('trumpPicker').classList.remove('hidden');}};
+ const picker=$('trumpPicker');picker.classList.toggle('hidden',!(s.canChooseHukum&&revealChoiceOpen));
+ $('suitChoices').innerHTML=(s.eligibleHukumSuits||[]).map(suit=>`<button class="suit-choice ${['♥','♦'].includes(suit)?'red':''}" data-suit="${suit}" aria-label="Reveal ${suit} as Hukum">REVEAL ${suit}</button>`).join('');
+ document.querySelectorAll('.suit-choice').forEach(b=>b.onclick=()=>{revealChoiceOpen=false;socket.emit('revealHukum',{code:s.code,suit:b.dataset.suit});});
+ if(!s.canChooseHukum)revealChoiceOpen=false;
  $('lastTrick').textContent=s.lastTrick?`Last trick · ${s.lastTrick.winner} won · ${s.lastTrick.tens} ten(s) captured`:s.message||'';
  $('gameOver').classList.toggle('hidden',s.status!=='finished');if(s.status==='finished')$('gameOver').textContent=s.message;
  renderChat(s.chat||[]);
