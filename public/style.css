@@ -41,3 +41,12 @@ h1{font-family:Georgia,'Times New Roman',serif;text-shadow:0 8px 35px #0005}h1 e
 .trick-cards.seats-4 .trick-slot>small{background:#062719eF}
 @media(max-width:760px){.turn-status-outside{font-size:9px;margin-bottom:8px;padding:7px 12px}.trick-cards.seats-4 .trick-slot:nth-child(1){bottom:17%}.trick-cards.seats-4 .trick-slot:nth-child(2){left:17%}.trick-cards.seats-4 .trick-slot:nth-child(3){top:14%}.trick-cards.seats-4 .trick-slot:nth-child(4){right:17%}}
 @media(max-width:460px){.trick-cards.seats-4 .trick-slot:nth-child(2){left:12%}.trick-cards.seats-4 .trick-slot:nth-child(4){right:12%}}
+
+/* Completed trick reveal: four played cards stay on the felt together for 2.6 seconds. */
+.trick-cards.seats-4 .trick-slot{z-index:6}
+.trick-cards.seats-4 .trick-slot:nth-child(1){left:50%;bottom:20%;transform:translateX(-50%)}
+.trick-cards.seats-4 .trick-slot:nth-child(2){left:25%;top:50%;transform:translateY(-50%)}
+.trick-cards.seats-4 .trick-slot:nth-child(3){left:50%;top:19%;transform:translateX(-50%)}
+.trick-cards.seats-4 .trick-slot:nth-child(4){right:25%;top:50%;transform:translateY(-50%)}
+@media(max-width:760px){.trick-cards.seats-4 .trick-slot:nth-child(1){bottom:19%}.trick-cards.seats-4 .trick-slot:nth-child(2){left:22%}.trick-cards.seats-4 .trick-slot:nth-child(3){top:18%}.trick-cards.seats-4 .trick-slot:nth-child(4){right:22%}}
+@media(max-width:460px){.trick-cards.seats-4 .trick-slot:nth-child(2){left:20%}.trick-cards.seats-4 .trick-slot:nth-child(4){right:20%}}
